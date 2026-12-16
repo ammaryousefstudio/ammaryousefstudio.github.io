@@ -12,6 +12,9 @@ Get-ChildItem (Join-Path $here 'src\_partials') -Filter *.html | ForEach-Object 
 $sections = @{}
 Get-ChildItem (Join-Path $here 'src\_sections') -Filter *.html | ForEach-Object { $sections[$_.BaseName] = Read-Text $_.FullName }
 
+# file fingerprints: a changed CSS/JS file gets a new address, so browsers never keep an old copy
+$vCss = (Get-FileHash (Join-Path $here 'assets\css\style.css') -Algorithm MD5).Hash.Substring(0, 10).ToLower()
+$vJs = (Get-FileHash (Join-Path $here 'assets\js\main.js') -Algorithm MD5).Hash.Substring(0, 10).ToLower()
 $urls = @()
 Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $_.FullName -notmatch '\\_(partials|sections)\\' } | ForEach-Object {
   $rel = $_.FullName.Substring((Join-Path $here 'src').Length + 1).Replace('\', '/')
@@ -42,7 +45,7 @@ Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $
   foreach ($k in 'home', 'about', 'services', 'contact', 'work') { $html = $html.Replace("{{CUR_$k}}", $(if ($meta.active -eq $k) { ' aria-current="page"' } else { '' })) }
   $html = $html.Replace('{{TITLE}}', [System.Net.WebUtility]::HtmlEncode($title)).Replace('{{DESC}}', [System.Net.WebUtility]::HtmlEncode($meta.desc))
   $html = $html.Replace('{{CANONICAL}}', "$($cfg.url)/$path").Replace('{{OG_IMAGE}}', "$($cfg.url)/assets/img/$img").Replace('{{OG_TYPE}}', $(if ($layout -eq 'main') { 'website' } else { 'article' }))
-  $html = $html.Replace('{{EMAIL}}', $cfg.email).Replace('{{NAME}}', $cfg.name).Replace('{{SITE_URL}}', $cfg.url).Replace('{{HOME}}', $homeHref).Replace('{{ROOT}}', $root)
+  $html = $html.Replace('{{EMAIL}}', $cfg.email).Replace('{{NAME}}', $cfg.name).Replace('{{SITE_URL}}', $cfg.url).Replace('{{V_CSS}}', $vCss).Replace('{{V_JS}}', $vJs).Replace('{{HOME}}', $homeHref).Replace('{{ROOT}}', $root)
   $out = Join-Path $here ($rel.Replace('/', '\'))
   New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
   [System.IO.File]::WriteAllText($out, $html, $utf8)
