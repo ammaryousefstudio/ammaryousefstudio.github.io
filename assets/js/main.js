@@ -1,30 +1,42 @@
 (() => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* Reveal on scroll */
-  const items = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window && !reduce) {
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    items.forEach((el) => io.observe(el));
-  } else {
-    items.forEach((el) => el.classList.add('in'));
-  }
-
   /* Lazy videos: load the file only when the player comes near the viewport */
-  const lazyVideos = document.querySelectorAll('video[data-src]');
   const loadVideo = (v) => {
     if (v.dataset.loaded) return;
     v.src = v.dataset.src; v.dataset.loaded = '1';
     if (v.hasAttribute('data-autoplay') && !reduce) { v.play().catch(() => {}); }
   };
-  if ('IntersectionObserver' in window) {
-    const vio = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) { loadVideo(e.target); vio.unobserve(e.target); } });
-    }, { rootMargin: '200px' });
-    lazyVideos.forEach((v) => vio.observe(v));
-  } else { lazyVideos.forEach(loadVideo); }
+
+  /* Reveal on scroll + lazy video loading.
+     Plain scroll/resize checks (no IntersectionObserver), so content always appears
+     while scrolling, in every browser, and anything already passed is shown too. */
+  let pending = [...document.querySelectorAll('.reveal')];
+  let videos = [...document.querySelectorAll('video[data-src]')];
+  if (reduce) { pending.forEach((el) => el.classList.add('in')); pending = []; }
+  let ticking = false;
+  const check = () => {
+    ticking = false;
+    const h = window.innerHeight;
+    pending = pending.filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.top < h * 0.92 && r.bottom > -h) { el.classList.add('in'); return false; }   // in view, or scrolled past
+      if (r.bottom <= -h) { el.classList.add('in'); return false; }
+      return true;
+    });
+    videos = videos.filter((v) => {
+      const r = v.getBoundingClientRect();
+      if (r.top < h + 300 && r.bottom > -300) { loadVideo(v); return false; }
+      return true;
+    });
+  };
+  const queue = () => { if (!ticking) { ticking = true; requestAnimationFrame(check); } };
+  window.addEventListener('scroll', queue, { passive: true });
+  window.addEventListener('resize', queue);
+  window.addEventListener('load', check);
+  check();
+  // safety net: if frames are throttled, still run the check
+  setInterval(() => { if (pending.length || videos.length) check(); }, 400);
 
   /* Hero video: fade in over the poster once it really plays, pause it when scrolled away */
   const heroVideo = document.querySelector('.hero video');
@@ -50,18 +62,18 @@
   /* One-page menu: underline the link of the section being read */
   const navLinks = [...document.querySelectorAll('.nav a[data-section]')];
   const sections = navLinks.map((a) => document.getElementById(a.dataset.section)).filter(Boolean);
-  if (sections.length && 'IntersectionObserver' in window) {
-    const visible = new Map();
+  if (sections.length) {
+    let spyQueued = false;
     const mark = () => {
-      let best = null, bestRatio = 0;
-      visible.forEach((r, id) => { if (r > bestRatio) { bestRatio = r; best = id; } });
-      navLinks.forEach((a) => { if (a.dataset.section === best) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+      spyQueued = false;
+      const line = window.innerHeight * 0.4;   // the section crossing 40% of the screen is "current"
+      let current = null;
+      sections.forEach((s) => { const r = s.getBoundingClientRect(); if (r.top <= line && r.bottom > line) current = s.id; });
+      navLinks.forEach((a) => { if (a.dataset.section === current) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
     };
-    const spy = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) visible.set(e.target.id, e.intersectionRect.height); else visible.delete(e.target.id); });
-      mark();
-    }, { threshold: [0, .1, .25, .5, .75, 1], rootMargin: '-35% 0px -35% 0px' });
-    sections.forEach((s) => spy.observe(s));
+    window.addEventListener('scroll', () => { if (!spyQueued) { spyQueued = true; requestAnimationFrame(mark); } }, { passive: true });
+    window.addEventListener('resize', mark);
+    mark();
   }
 
   /* Custom player controls, kept in sync with the native controls */
