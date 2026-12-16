@@ -9,8 +9,11 @@ function Read-Text($p) { [System.IO.File]::ReadAllText($p, [System.Text.Encoding
 $partials = @{}
 Get-ChildItem (Join-Path $here 'src\_partials') -Filter *.html | ForEach-Object { $partials[$_.BaseName] = Read-Text $_.FullName }
 
+$sections = @{}
+Get-ChildItem (Join-Path $here 'src\_sections') -Filter *.html | ForEach-Object { $sections[$_.BaseName] = Read-Text $_.FullName }
+
 $urls = @()
-Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $_.FullName -notmatch '\\_partials\\' } | ForEach-Object {
+Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $_.FullName -notmatch '\\_(partials|sections)\\' } | ForEach-Object {
   $rel = $_.FullName.Substring((Join-Path $here 'src').Length + 1).Replace('\', '/')
   $raw = Read-Text $_.FullName
   if ($raw -notmatch '^\s*<!--meta\s+(\{.*?\})\s*-->') { throw "missing meta in $rel" }
@@ -18,6 +21,17 @@ Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $
   $body = $raw.Substring($Matches[0].Length)
   $depth = ($rel.Split('/').Count - 1)
   $root = if ($rel -eq '404.html') { '/' } elseif ($depth -gt 0) { '../' * $depth } else { '' }
+  # old page addresses (about.html …) now just forward to their section on the home page
+  if ($meta.redirect) {
+    $to = $meta.redirect
+    $html = "<!DOCTYPE html><html lang=`"en`"><head><meta charset=`"utf-8`"><title>$($cfg.name)</title><meta name=`"robots`" content=`"noindex`"><link rel=`"canonical`" href=`"$($cfg.url)/$to`"><meta http-equiv=`"refresh`" content=`"0; url=$to`"><script>location.replace('$to')</script></head><body><a href=`"$to`">Continue</a></body></html>"
+    [System.IO.File]::WriteAllText((Join-Path $here ($rel.Replace('/', '\'))), $html, $utf8)
+    Write-Output "redirect $rel -> $to"
+    return
+  }
+  $body = [regex]::Replace($body, '<!--include (\w+)-->', { param($m) $sections[$m.Groups[1].Value] })
+  # on the home page, menu links scroll within the page; elsewhere they go to the home page first
+  $homeHref = if ($rel -eq 'index.html') { '' } else { "${root}index.html" }
   $path = if ($rel -eq 'index.html') { '' } elseif ($rel.EndsWith('index.html')) { $rel.Substring(0, $rel.Length - 10) } else { $rel -replace '\.html$', '' }
   $layout = if ($meta.layout) { $meta.layout } else { 'main' }
   $header = switch ($layout) { 'main' { $partials['header'] } 'case' { $partials['case-header'] } default { '' } }
@@ -28,7 +42,7 @@ Get-ChildItem (Join-Path $here 'src') -Recurse -Filter *.html | Where-Object { $
   foreach ($k in 'home', 'about', 'services', 'contact', 'work') { $html = $html.Replace("{{CUR_$k}}", $(if ($meta.active -eq $k) { ' aria-current="page"' } else { '' })) }
   $html = $html.Replace('{{TITLE}}', [System.Net.WebUtility]::HtmlEncode($title)).Replace('{{DESC}}', [System.Net.WebUtility]::HtmlEncode($meta.desc))
   $html = $html.Replace('{{CANONICAL}}', "$($cfg.url)/$path").Replace('{{OG_IMAGE}}', "$($cfg.url)/assets/img/$img").Replace('{{OG_TYPE}}', $(if ($layout -eq 'main') { 'website' } else { 'article' }))
-  $html = $html.Replace('{{EMAIL}}', $cfg.email).Replace('{{NAME}}', $cfg.name).Replace('{{SITE_URL}}', $cfg.url).Replace('{{ROOT}}', $root)
+  $html = $html.Replace('{{EMAIL}}', $cfg.email).Replace('{{NAME}}', $cfg.name).Replace('{{SITE_URL}}', $cfg.url).Replace('{{HOME}}', $homeHref).Replace('{{ROOT}}', $root)
   $out = Join-Path $here ($rel.Replace('/', '\'))
   New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
   [System.IO.File]::WriteAllText($out, $html, $utf8)

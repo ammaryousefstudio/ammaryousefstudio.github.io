@@ -38,11 +38,30 @@
     }
   }
 
-  /* Header: hairline once the page is scrolled */
+  /* Header: hairline once the page is scrolled; anchors land just below it */
   const header = document.querySelector('.site-header, .case-header');
   if (header) {
     const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+    const setOffset = () => document.documentElement.style.setProperty('--header-h', header.offsetHeight + 'px');
+    window.addEventListener('resize', setOffset); setOffset();
+  }
+
+  /* One-page menu: underline the link of the section being read */
+  const navLinks = [...document.querySelectorAll('.nav a[data-section]')];
+  const sections = navLinks.map((a) => document.getElementById(a.dataset.section)).filter(Boolean);
+  if (sections.length && 'IntersectionObserver' in window) {
+    const visible = new Map();
+    const mark = () => {
+      let best = null, bestRatio = 0;
+      visible.forEach((r, id) => { if (r > bestRatio) { bestRatio = r; best = id; } });
+      navLinks.forEach((a) => { if (a.dataset.section === best) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+    };
+    const spy = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) visible.set(e.target.id, e.intersectionRect.height); else visible.delete(e.target.id); });
+      mark();
+    }, { threshold: [0, .1, .25, .5, .75, 1], rootMargin: '-35% 0px -35% 0px' });
+    sections.forEach((s) => spy.observe(s));
   }
 
   /* Custom player controls, kept in sync with the native controls */
