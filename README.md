@@ -1,6 +1,6 @@
 ﻿# Ammar Yousef — Portfolio
 
-Static portfolio site (HTML/CSS/JS) hosted on GitHub Pages: https://dexter1004.github.io
+Static portfolio site (HTML/CSS/JS) hosted on GitHub Pages: https://ammaryousefstudio.github.io
 
 Pages are generated from `src/` with `build.ps1`:
 
