@@ -3,7 +3,7 @@
 
   /* Lazy videos: load the file only when the player comes near the viewport */
   const loadVideo = (v) => {
-    if (v.dataset.loaded) return;
+    if (v.dataset.loaded || !v.dataset.src) return;
     v.src = v.dataset.src; v.dataset.loaded = '1';
     if (v.hasAttribute('data-autoplay') && !reduce) { v.play().catch(() => {}); }
   };
@@ -88,6 +88,12 @@
       if (mute) { mute.firstChild.textContent = v.muted ? 'Sound off ' : 'Sound on '; mute.setAttribute('aria-pressed', String(!v.muted)); }
     };
     ['play', 'pause', 'volumechange', 'ended'].forEach((ev) => v.addEventListener(ev, sync));
+    // film page: start playing as soon as the visitor arrives (with sound if the browser allows,
+    // otherwise muted with the Sound button ready); the play controls always work as a fallback
+    if (v.hasAttribute('data-autostart')) {
+      const start = () => v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+      if (v.readyState >= 2) start(); else v.addEventListener('canplay', start, { once: true });
+    }
     ctl.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       loadVideo(v);
