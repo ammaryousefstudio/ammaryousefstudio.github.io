@@ -26,18 +26,45 @@
     lazyVideos.forEach((v) => vio.observe(v));
   } else { lazyVideos.forEach(loadVideo); }
 
-  /* Custom player controls */
+  /* Hero video: fade in over the poster once it really plays, pause it when scrolled away */
+  const heroVideo = document.querySelector('.hero video');
+  if (heroVideo) {
+    heroVideo.addEventListener('playing', () => heroVideo.classList.add('playing'));
+    if ('IntersectionObserver' in window && !reduce) {
+      new IntersectionObserver(([e]) => {
+        if (!heroVideo.dataset.loaded) return;
+        if (e.isIntersecting) heroVideo.play().catch(() => {}); else heroVideo.pause();
+      }).observe(heroVideo);
+    }
+  }
+
+  /* Header: hairline once the page is scrolled */
+  const header = document.querySelector('.site-header, .case-header');
+  if (header) {
+    const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 8);
+    window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  }
+
+  /* Custom player controls, kept in sync with the native controls */
   document.querySelectorAll('[data-player]').forEach((wrap) => {
     const v = wrap.querySelector('video');
     const ctl = document.querySelector(`[data-controls="${wrap.dataset.player}"]`);
     if (!v || !ctl) return;
+    const toggle = ctl.querySelector('[data-act="toggle"]');
+    const mute = ctl.querySelector('[data-act="mute"]');
+    const sync = () => {
+      if (toggle) toggle.firstChild.textContent = v.paused ? 'Play ' : 'Pause ';
+      if (mute) { mute.firstChild.textContent = v.muted ? 'Sound off ' : 'Sound on '; mute.setAttribute('aria-pressed', String(!v.muted)); }
+    };
+    ['play', 'pause', 'volumechange', 'ended'].forEach((ev) => v.addEventListener(ev, sync));
     ctl.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       loadVideo(v);
-      if (b.dataset.act === 'toggle') { v.paused ? v.play() : v.pause(); }
-      if (b.dataset.act === 'mute') { v.muted = !v.muted; b.setAttribute('aria-pressed', String(!v.muted)); }
-      if (b.dataset.act === 'replay') { v.currentTime = 0; v.play(); }
+      if (b.dataset.act === 'toggle') { v.paused ? v.play().catch(() => {}) : v.pause(); }
+      if (b.dataset.act === 'mute') { v.muted = !v.muted; }
+      if (b.dataset.act === 'replay') { v.currentTime = 0; v.play().catch(() => {}); }
     });
+    sync();
   });
 
   /* Lightbox for zoomable images */
